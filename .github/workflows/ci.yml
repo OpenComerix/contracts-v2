@@ -1,4 +1,5 @@
 # Activation belongs to the authorized V2 publication.
+# Register the workflow after enabling Actions in Contracts V2.
 name: OpenComerix Contracts V2 CI
 on:
   workflow_dispatch:

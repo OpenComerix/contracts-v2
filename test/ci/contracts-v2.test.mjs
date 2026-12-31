@@ -18,6 +18,7 @@ const sh = process.platform === 'win32'
   ? path.resolve(git('--exec-path'), '../../..', 'bin/sh.exe') : 'sh';
 const workflowPath = '.github/workflows/ci.yml';
 const original = createGitReader()(root, 'd5632446074aec371e51d1a5b02b776d8859d625');
+const publishedV2 = createGitReader()(root, 'a9884fd62ed099ed936ad63266bc9bb860cc2953');
 const historic = parse(original(workflowPath).toString('utf8'));
 const workflow = parse(readFileSync(path.join(root, workflowPath), 'utf8'));
 const scope = workflow.jobs.validation_scope;
@@ -150,18 +151,29 @@ test('declared SHA must match the Git checkout and the manual input selects the 
   }
 });
 
-test('only the exact hosting workflow can provide earlier workflow bytes to historical gates', () => {
+test('the registration comment leaves the published V2 workflow structure intact', () => {
+  const published = publishedV2(workflowPath);
   const current = readFileSync(path.join(root, workflowPath));
+  assert(!current.equals(published));
+  assert.deepEqual(workflow, parse(published.toString('utf8')));
+});
+
+test('only the exact reviewed hosting workflows can provide earlier workflow bytes to historical gates', () => {
   const previous = original(workflowPath);
-  const projected = checkIngressMetadata(workflowPath, current);
-  assert.deepEqual(projected, previous);
-  projected.fill(0);
-  assert.deepEqual(checkIngressMetadata(workflowPath, current), previous);
-  for (const bytes of [Buffer.alloc(0), Buffer.concat([current, Buffer.from('\n# unknown change\n')])]) {
-    assert.equal(projectHostingWorkflow(workflowPath, bytes), bytes);
-    assert.throws(() => checkIngressMetadata(workflowPath, bytes), /CAE_INGRESS_METADATA/);
+  const variants = [publishedV2(workflowPath), readFileSync(path.join(root, workflowPath))];
+  for (const variant of variants) {
+    const projected = checkIngressMetadata(workflowPath, variant);
+    assert.deepEqual(projected, previous);
+    projected.fill(0);
+    assert.deepEqual(checkIngressMetadata(workflowPath, variant), previous);
+    const unknown = Buffer.concat([variant, Buffer.from('\n# unknown change\n')]);
+    assert.equal(projectHostingWorkflow(workflowPath, unknown), unknown);
+    assert.throws(() => checkIngressMetadata(workflowPath, unknown), /CAE_INGRESS_METADATA/);
+    assert.equal(projectHostingWorkflow('registry/contracts.json', variant), variant);
   }
-  assert.equal(projectHostingWorkflow('registry/contracts.json', current), current);
+  const empty = Buffer.alloc(0);
+  assert.equal(projectHostingWorkflow(workflowPath, empty), empty);
+  assert.throws(() => checkIngressMetadata(workflowPath, empty), /CAE_INGRESS_METADATA/);
 });
 
 test('the V2 scope protects all 22 former validation jobs and keeps their commands and artifact edges', () => {

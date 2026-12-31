@@ -243,6 +243,6 @@
   "scripts/fiscal/cae-ingress-admission-v1.mjs": "13fffd6f0ad5fe745f9cc3dbba0a4f03d4a62a3d8dd2fbc05cf874d475961119",
   "test/sales/cae-ingress-admission-v1.test.mjs": "9e9698a57349a0fb7c5b0dbef6ec72085cfd8288659968387b1625f0784e1528",
   "registry/hosting-v1.json": "474834f64322dd03dd63d69f4b1fea9943bfa3b856adbd291dc40dc0ff374959",
-  "scripts/ci/hosting-history-v1.mjs": "27fbae07eb8dd84d090b26e2ae75ebc17884c4051fb93888250e8e8b22d0f02e",
-  "test/ci/contracts-v2.test.mjs": "34755df1230b8e442170096fcb3c14de340c396eb82053c0c548108e44e0bb79"
+  "scripts/ci/hosting-history-v1.mjs": "e30c96f23fbb1cc850bb6b4b6e4fb4b4831e8b7cf4391223e426ab744f8d2542",
+  "test/ci/contracts-v2.test.mjs": "a9ddf26aa2d6984739ded70f011b9ee67ad4fc812ed07583ca6a4585699f4838"
 }
