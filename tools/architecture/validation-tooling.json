@@ -30,7 +30,7 @@
   "scripts/identity/inventory-authority-v1-1.mjs": "a911301691fff4050a470083cc2b322586c2890acb0789fd0cd55bf045f8581a",
   "test/architecture/immutable-closure.test.mjs": "7cdc7a3e81958e5c865a8114919a542703fd6d0465042c096e4530cdc727b2ee",
   "test/architecture/validation-history.test.mjs": "2b879bf3faf0e074ba508e77235ea8342bb5cb01fa6b6c2b07ced8f04e50014f",
-  "tools/architecture/validation-history.mjs": "82367c31f7037f3db6f38a7471363c5268f1ccdcc0ee6a069aab6fef6bc1ee49",
+  "tools/architecture/validation-history.mjs": "6193d6988c1ce5b88f5a65e4fd2b87f7f928983573d801e28c31cf3c5a7ed876",
   "scripts/finance/cash-consumer-v1.mjs": "a3c2531566bd0bf64ad907e4a74f247234b9d61fa6008eb72949748d45dd0d6b",
   "test/finance/cash-consumer-v1.test.mjs": "1269bd4489070b0858509e16a3c24b934fd3280ad52a5ace92269d1ad41c9ac6",
   "scripts/finance/payment-consumer-v1.mjs": "cfb1fbf6c7a3f397ba1a3ff9a357e313d4c5fb777523812b74dc0ec4e365ea38",
@@ -208,7 +208,7 @@
   "test/sales/homologation-evidence-v1.test.mjs": "a60f795045f684235f349033bf744357c1cb2d48b072c0c0be2ac8149b237b56",
   "scripts/fiscal/homologation-admission-v1.mjs": "01cc3ee401b4a5397a823d4bedd2a900080dc13e1fc07d562c82468eb7a090ef",
   "test/sales/homologation-admission-v1.test.mjs": "ef53dc01e333a1bb5d43dbe1ca47fcee6e8918d1489545919f01d46ca828d7d7",
-  "tools/architecture/electronic-history.mjs": "64cb1aa802a542726d2ffc225d9b170407d935198802dce869aa3904787984ad",
+  "tools/architecture/electronic-history.mjs": "8324ba220e7d4424b98681feeaab16dcc792a6905996a898a4d18c2774f9999a",
   "tools/architecture/electronic-types.json": "1c97d7102dc18ba633d6f71e5381dbfd82401b37c08c3c1f53c41e634f048a61",
   "scripts/fiscal/electronic-source-v1.mjs": "5319f123706efc9bc86a7c52c7dd442ddbf58dc8db01ebcb8783aebabac4114d",
   "scripts/fiscal/electronic-check-v1.mjs": "e326beea80d11548f226a0dffa8fa376d926b6df2b82e338ad620f8ae5b2f21e",
@@ -241,5 +241,8 @@
   "scripts/fiscal/cae-ingress-vectors-v1.mjs": "127915e101c0b708a7fc907cadde453d7b4f45f2dfa933805b891c9fc969b2c1",
   "test/sales/cae-ingress-v1.test.mjs": "ba4acbc47e26e61942ce939a519fef816448c6d77a8c0833bc9db684e606a283",
   "scripts/fiscal/cae-ingress-admission-v1.mjs": "13fffd6f0ad5fe745f9cc3dbba0a4f03d4a62a3d8dd2fbc05cf874d475961119",
-  "test/sales/cae-ingress-admission-v1.test.mjs": "126b8e14f8877a3b2a55f32f06e8b3c4d5f1f5d3ec59dd56db65dab1cad90e25"
+  "test/sales/cae-ingress-admission-v1.test.mjs": "9e9698a57349a0fb7c5b0dbef6ec72085cfd8288659968387b1625f0784e1528",
+  "registry/hosting-v1.json": "474834f64322dd03dd63d69f4b1fea9943bfa3b856adbd291dc40dc0ff374959",
+  "scripts/ci/hosting-history-v1.mjs": "27fbae07eb8dd84d090b26e2ae75ebc17884c4051fb93888250e8e8b22d0f02e",
+  "test/ci/contracts-v2.test.mjs": "34755df1230b8e442170096fcb3c14de340c396eb82053c0c548108e44e0bb79"
 }

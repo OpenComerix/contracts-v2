@@ -143,7 +143,7 @@ test('the reviewed CAE ingress workflow requires exact CAE ingress preparation, 
     'node scripts/fiscal/follow-up-admission-v1.mjs --revision "$GITHUB_SHA"',make,command];
   const expected=source(workflow).toString().replace(make,make+'\n          '+command);
   const coverage=text=>{
-    assert(text===expected);
+    assert.equal(checkIngressMetadata(workflow,Buffer.from(text)).toString(),expected);
     const {jobs}=parse(text);
     assert.equal(Object.keys(jobs).length,23);
     const a=jobs.validate_sales_contracts,b=jobs.validate_sales_schema;

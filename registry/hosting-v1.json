@@ -1,0 +1,15 @@
+{
+  "formatVersion": 1,
+  "sourceRepository": "opencomerix/contracts",
+  "github": {
+    "server": "https://github.com",
+    "repository": "OpenComerix/contracts-v2",
+    "repositoryId": "1518401274",
+    "owner": "OpenComerix",
+    "ownerId": "350052534",
+    "visibility": "public",
+    "fork": false,
+    "ref": "refs/heads/dev",
+    "event": "workflow_dispatch"
+  }
+}

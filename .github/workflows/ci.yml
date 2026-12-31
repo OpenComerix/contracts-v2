@@ -1,17 +1,13 @@
-# GitHub Actions migration; original job commands and artifact edges preserved.
-name: OpenComerix CI
+# Activation belongs to the authorized V2 publication.
+name: OpenComerix Contracts V2 CI
 on:
-  push:
-    tags:
-      - '**'
   workflow_dispatch:
     inputs:
       sales_only:
         description: Sales diagnostic only; full CI remains required for closure
         type: boolean
         default: false
-permissions:
-  contents: read
+permissions: {}
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -21,38 +17,83 @@ defaults:
 jobs:
   validation_scope:
     name: validate:scope
+    if: >-
+      github.server_url == 'https://github.com' &&
+      github.repository == 'OpenComerix/contracts-v2' &&
+      github.repository_id == '1518401274' &&
+      github.repository_owner_id == '350052534' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      toJSON(github.event.repository.fork) == 'false' &&
+      github.ref == 'refs/heads/dev' &&
+      github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read
     runs-on: ubuntu-24.04
     container:
       image: node:24.21.0-bookworm-slim
-    env:
-      COREPACK_HOME: ${{ github.workspace }}/.corepack-cache
-      PNPM_VERSION: 12.4.2
-      PNPM_STORE_DIR: .pnpm-store
     outputs:
       mode: ${{ steps.scope.outputs.mode }}
     steps:
+      - name: Require the exact public V2 destination
+        shell: sh
+        env:
+          EVENT_REPOSITORY: ${{ github.event.repository.full_name }}
+          EVENT_REPOSITORY_ID: ${{ toJSON(github.event.repository.id) }}
+          EVENT_OWNER: ${{ github.event.repository.owner.login }}
+          EVENT_OWNER_ID: ${{ toJSON(github.event.repository.owner.id) }}
+          EVENT_PRIVATE: ${{ toJSON(github.event.repository.private) }}
+          EVENT_FORK: ${{ toJSON(github.event.repository.fork) }}
+        run: |-
+          set -eu
+          test "${GITHUB_SERVER_URL:-}" = https://github.com
+          test "${GITHUB_REPOSITORY:-}" = OpenComerix/contracts-v2
+          test "${GITHUB_REPOSITORY_ID:-}" = 1518401274
+          test "${GITHUB_REPOSITORY_OWNER:-}" = OpenComerix
+          test "${GITHUB_REPOSITORY_OWNER_ID:-}" = 350052534
+          test "${EVENT_REPOSITORY:-}" = OpenComerix/contracts-v2
+          test "${EVENT_REPOSITORY_ID:-}" = 1518401274
+          test "${EVENT_OWNER:-}" = OpenComerix
+          test "${EVENT_OWNER_ID:-}" = 350052534
+          test "${EVENT_PRIVATE:-}" = false
+          test "${EVENT_FORK:-}" = false
+          test "${GITHUB_REF:-}" = refs/heads/dev
+          test "${GITHUB_EVENT_NAME:-}" = workflow_dispatch
       - name: Install checkout and test tools
         run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates openssl
       - name: Checkout exact source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          repository: OpenComerix/contracts-v2
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
           submodules: false
-      - name: Prepare frozen dependencies
-        id: dependencies
-        uses: opencomerix/ci-templates/.github/actions/node-pnpm@50993e3a20827ca71db4383e19ac8159aed26404
-        with:
-          install-mode: ignore-scripts
-      - name: Select validation and run partial checks for advances
+      - name: Verify the exact checkout
+        id: verify_checkout
+        shell: sh
+        run: |-
+          set -eu
+          test -n "${GITHUB_SHA:-}"
+          test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Select full validation or sales diagnostic
         id: scope
-        run: node scripts/ci/validation-scope-v1.mjs
+        shell: sh
         env:
-          CONTRACTS_SALES_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.sales_only }}
-          GIT_CONFIG_COUNT: "1"
-          GIT_CONFIG_KEY_0: safe.directory
-          GIT_CONFIG_VALUE_0: ${{ github.workspace }}
+          CONTRACTS_SALES_ONLY: ${{ toJSON(inputs.sales_only) }}
+        run: |-
+          set -eu
+          case "${CONTRACTS_SALES_ONLY:-}" in
+            false) mode=full ;;
+            true) mode=sales-only ;;
+            *) exit 1 ;;
+          esac
+          printf 'mode=%s\n' "$mode" >> "$GITHUB_OUTPUT"
+          if [ "$mode" = sales-only ]; then
+            printf '%s\n' 'Sales diagnostic only. Full CI remains required for closure.' >> "$GITHUB_STEP_SUMMARY"
+          fi
   validate_contract_references:
+    permissions:
+      contents: read
     name: validate:contract-references
     needs: [validation_scope]
     if: needs.validation_scope.outputs.mode == 'full'
@@ -69,9 +110,18 @@ jobs:
       - name: Checkout exact source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          repository: OpenComerix/contracts-v2
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
           submodules: false
+      - name: Verify the exact checkout
+        id: verify_checkout
+        shell: sh
+        run: |-
+          set -eu
+          test -n "${GITHUB_SHA:-}"
+          test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Run original validation commands
         run: node scripts/validate-contract-refs.mjs
         env:
@@ -79,6 +129,8 @@ jobs:
           GIT_CONFIG_KEY_0: safe.directory
           GIT_CONFIG_VALUE_0: ${{ github.workspace }}
   validate_openapi:
+    permissions:
+      contents: read
     name: validate:openapi
     needs: [validation_scope]
     if: needs.validation_scope.outputs.mode == 'full'
@@ -99,9 +151,18 @@ jobs:
       - name: Checkout exact source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          repository: OpenComerix/contracts-v2
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
           submodules: false
+      - name: Verify the exact checkout
+        id: verify_checkout
+        shell: sh
+        run: |-
+          set -eu
+          test -n "${GITHUB_SHA:-}"
+          test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Restore exact Redocly cache
         id: npm_cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -164,6 +225,8 @@ jobs:
           retention-days: 1
           if-no-files-found: error
   validate_json_schema:
+    permissions:
+      contents: read
     name: validate:json-schema
     if: needs.validation_scope.outputs.mode == 'full'
     runs-on: ubuntu-24.04
@@ -174,9 +237,18 @@ jobs:
       - name: Checkout exact source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          repository: OpenComerix/contracts-v2
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
           submodules: false
+      - name: Verify the exact checkout
+        id: verify_checkout
+        shell: sh
+        run: |-
+          set -eu
+          test -n "${GITHUB_SHA:-}"
+          test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Download artifacts from validate:openapi
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -209,6 +281,8 @@ jobs:
           sh scripts/validate-owner-session-flow-v1.sh .ci-artifacts/owner-session-flow-v1
           sh scripts/observability/validate-pwa-telemetry-v1.sh'
   validate_internal_auth_schema:
+    permissions:
+      contents: read
     name: validate:internal-auth-schema
     if: needs.validation_scope.outputs.mode == 'full'
     runs-on: ubuntu-24.04
@@ -219,9 +293,18 @@ jobs:
       - name: Checkout exact source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          repository: OpenComerix/contracts-v2
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
           submodules: false
+      - name: Verify the exact checkout
+        id: verify_checkout
+        shell: sh
+        run: |-
+          set -eu
+          test -n "${GITHUB_SHA:-}"
+          test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Download artifacts from validate:openapi
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -234,6 +317,8 @@ jobs:
           docker run --rm --entrypoint /bin/sh -v "$PWD:/workspace" -w /workspace ghcr.io/sourcemeta/jsonschema:v16.10.0 -ec 'jsonschema metaschema .ci-artifacts/identity-internal-auth-fixtures/schema-*.json --verbose
           sh scripts/validate-identity-internal-auth-fixtures.sh .ci-artifacts/identity-internal-auth-fixtures'
   validate_identity_checklist:
+    permissions:
+      contents: read
     name: validate:identity-checklist
     needs: [validation_scope]
     if: needs.validation_scope.outputs.mode == 'full'
@@ -250,9 +335,18 @@ jobs:
       - name: Checkout exact source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          repository: OpenComerix/contracts-v2
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
           submodules: false
+      - name: Verify the exact checkout
+        id: verify_checkout
+        shell: sh
+        run: |-
+          set -eu
+          test -n "${GITHUB_SHA:-}"
+          test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Run original validation commands
         run: |-
           node scripts/validate-contract-refs.mjs --self-test
@@ -271,6 +365,8 @@ jobs:
           GIT_CONFIG_KEY_0: safe.directory
           GIT_CONFIG_VALUE_0: ${{ github.workspace }}
   validate_gateway_delegation_schema:
+    permissions:
+      contents: read
     name: validate:gateway-delegation-schema
     needs: [validation_scope]
     if: needs.validation_scope.outputs.mode == 'full'
@@ -279,9 +375,18 @@ jobs:
       - name: Checkout exact source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          repository: OpenComerix/contracts-v2
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
           submodules: false
+      - name: Verify the exact checkout
+        id: verify_checkout
+        shell: sh
+        run: |-
+          set -eu
+          test -n "${GITHUB_SHA:-}"
+          test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Run original validation commands
         run: |-
           docker run --rm --entrypoint /bin/sh -v "$PWD:/workspace" -w /workspace ghcr.io/sourcemeta/jsonschema:v16.10.0 -ec 'jsonschema metaschema openapi/identity-gateway-delegation-v1.schema.json --verbose
@@ -289,6 +394,8 @@ jobs:
           jsonschema metaschema openapi/identity-gateway-delegation-v2.schema.json --verbose
           sh scripts/validate-gateway-delegation-v2-schemas.sh'
   validate_contract_architecture:
+    permissions:
+      contents: read
     name: validate:contract-architecture
     needs: [validation_scope]
     if: needs.validation_scope.outputs.mode == 'full'
@@ -308,9 +415,18 @@ jobs:
       - name: Checkout exact source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          repository: OpenComerix/contracts-v2
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
           submodules: false
+      - name: Verify the exact checkout
+        id: verify_checkout
+        shell: sh
+        run: |-
+          set -eu
+          test -n "${GITHUB_SHA:-}"
+          test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Prepare frozen dependencies
         id: dependencies
         uses: opencomerix/ci-templates/.github/actions/node-pnpm@50993e3a20827ca71db4383e19ac8159aed26404
@@ -338,7 +454,7 @@ jobs:
           GIT_CONFIG_KEY_0: safe.directory
           GIT_CONFIG_VALUE_0: ${{ github.workspace }}
       - name: Package original artifact paths
-        if: always()
+        if: always() && steps.verify_checkout.outcome == 'success'
         shell: bash
         run: |-
           paths=()
@@ -348,7 +464,7 @@ jobs:
           if [ "${#paths[@]}" -eq 0 ]; then echo '::warning::No matching original artifact paths'; fi
           tar -czf "$RUNNER_TEMP/artifacts.tgz" --files-from /dev/null "${paths[@]}"
       - name: Upload validation artifacts
-        if: always()
+        if: always() && steps.verify_checkout.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: validate_contract_architecture
@@ -356,6 +472,8 @@ jobs:
           retention-days: 7
           if-no-files-found: error
   validate_contract_metadata_schema:
+    permissions:
+      contents: read
     name: validate:contract-metadata-schema
     needs: [validation_scope]
     if: needs.validation_scope.outputs.mode == 'full'
@@ -364,12 +482,23 @@ jobs:
       - name: Checkout exact source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          repository: OpenComerix/contracts-v2
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
           submodules: false
+      - name: Verify the exact checkout
+        id: verify_checkout
+        shell: sh
+        run: |-
+          set -eu
+          test -n "${GITHUB_SHA:-}"
+          test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Run original validation commands
         run: docker run --rm --entrypoint /bin/sh -v "$PWD:/workspace" -w /workspace ghcr.io/sourcemeta/jsonschema:v16.10.0 -ec 'jsonschema metaschema registry/manifest-v1.schema.json registry/lock-v1.schema.json --verbose'
   validate_catalog_contracts:
+    permissions:
+      contents: read
     name: validate:catalog-contracts
     needs: [validation_scope]
     if: needs.validation_scope.outputs.mode == 'full'
@@ -391,9 +520,18 @@ jobs:
       - name: Checkout exact source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          repository: OpenComerix/contracts-v2
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
           submodules: false
+      - name: Verify the exact checkout
+        id: verify_checkout
+        shell: sh
+        run: |-
+          set -eu
+          test -n "${GITHUB_SHA:-}"
+          test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Prepare frozen dependencies
         id: dependencies
         uses: opencomerix/ci-templates/.github/actions/node-pnpm@50993e3a20827ca71db4383e19ac8159aed26404
@@ -477,6 +615,8 @@ jobs:
             .npm-cache/_npx/
           key: node24.21.0-redocly2.53.3-bookworm-v1
   validate_catalog_schema:
+    permissions:
+      contents: read
     name: validate:catalog-schema
     if: needs.validation_scope.outputs.mode == 'full'
     runs-on: ubuntu-24.04
@@ -487,9 +627,18 @@ jobs:
       - name: Checkout exact source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          repository: OpenComerix/contracts-v2
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
           submodules: false
+      - name: Verify the exact checkout
+        id: verify_checkout
+        shell: sh
+        run: |-
+          set -eu
+          test -n "${GITHUB_SHA:-}"
+          test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Download artifacts from validate:catalog-contracts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -523,6 +672,8 @@ jobs:
           jsonschema validate common/http/shared/v2/data-lifecycle-policy-v2.schema.json catalog/http/shared/v2/catalog-history-policy-v2.json --format-assertion --verbose
           sh scripts/catalog/validate-security-v1.sh .ci-artifacts/catalog-history-policy-v2'
   validate_identity_catalog_contracts:
+    permissions:
+      contents: read
     name: validate:identity-catalog-contracts
     needs: [validation_scope]
     if: needs.validation_scope.outputs.mode == 'full'
@@ -544,9 +695,18 @@ jobs:
       - name: Checkout exact source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          repository: OpenComerix/contracts-v2
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
           submodules: false
+      - name: Verify the exact checkout
+        id: verify_checkout
+        shell: sh
+        run: |-
+          set -eu
+          test -n "${GITHUB_SHA:-}"
+          test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Prepare frozen dependencies
         id: dependencies
         uses: opencomerix/ci-templates/.github/actions/node-pnpm@50993e3a20827ca71db4383e19ac8159aed26404
@@ -646,6 +806,8 @@ jobs:
           retention-days: 1
           if-no-files-found: error
   validate_identity_catalog_schema:
+    permissions:
+      contents: read
     name: validate:identity-catalog-schema
     if: needs.validation_scope.outputs.mode == 'full'
     runs-on: ubuntu-24.04
@@ -656,9 +818,18 @@ jobs:
       - name: Checkout exact source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          repository: OpenComerix/contracts-v2
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
           submodules: false
+      - name: Verify the exact checkout
+        id: verify_checkout
+        shell: sh
+        run: |-
+          set -eu
+          test -n "${GITHUB_SHA:-}"
+          test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Download artifacts from validate:identity-catalog-contracts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -688,6 +859,8 @@ jobs:
           sh scripts/licensing/validate-pos-assignment-v1.sh .ci-artifacts/pos-assignment-ci
           (cd .ci-artifacts/f1-14a-ci && sh gate.sh)'
   validate_catalog_asyncapi:
+    permissions:
+      contents: read
     name: validate:catalog-asyncapi
     needs: [validation_scope]
     if: needs.validation_scope.outputs.mode == 'full'
@@ -706,9 +879,18 @@ jobs:
       - name: Checkout exact source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          repository: OpenComerix/contracts-v2
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
           submodules: false
+      - name: Verify the exact checkout
+        id: verify_checkout
+        shell: sh
+        run: |-
+          set -eu
+          test -n "${GITHUB_SHA:-}"
+          test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Prepare frozen dependencies
         id: dependencies
         uses: opencomerix/ci-templates/.github/actions/node-pnpm@50993e3a20827ca71db4383e19ac8159aed26404
@@ -747,6 +929,8 @@ jobs:
           retention-days: 1
           if-no-files-found: error
   validate_catalog_asyncapi_schema:
+    permissions:
+      contents: read
     name: validate:catalog-asyncapi-schema
     if: needs.validation_scope.outputs.mode == 'full'
     runs-on: ubuntu-24.04
@@ -757,9 +941,18 @@ jobs:
       - name: Checkout exact source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          repository: OpenComerix/contracts-v2
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
           submodules: false
+      - name: Verify the exact checkout
+        id: verify_checkout
+        shell: sh
+        run: |-
+          set -eu
+          test -n "${GITHUB_SHA:-}"
+          test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Download artifacts from validate:catalog-asyncapi
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -770,6 +963,8 @@ jobs:
       - name: Run original validation commands
         run: docker run --rm --entrypoint /bin/sh -v "$PWD:/workspace" -w /workspace ghcr.io/sourcemeta/jsonschema:v16.10.0 -ec 'sh scripts/catalog/validate-asyncapi-v1.sh .ci-artifacts/catalog-asyncapi-v1'
   validate_inventory_contracts:
+    permissions:
+      contents: read
     name: validate:inventory-contracts
     needs: [validation_scope]
     if: needs.validation_scope.outputs.mode == 'full'
@@ -791,9 +986,18 @@ jobs:
       - name: Checkout exact source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          repository: OpenComerix/contracts-v2
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
           submodules: false
+      - name: Verify the exact checkout
+        id: verify_checkout
+        shell: sh
+        run: |-
+          set -eu
+          test -n "${GITHUB_SHA:-}"
+          test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Prepare frozen dependencies
         id: dependencies
         uses: opencomerix/ci-templates/.github/actions/node-pnpm@50993e3a20827ca71db4383e19ac8159aed26404
@@ -822,7 +1026,7 @@ jobs:
           GIT_CONFIG_KEY_0: safe.directory
           GIT_CONFIG_VALUE_0: ${{ github.workspace }}
       - name: Package original artifact paths
-        if: always()
+        if: always() && steps.verify_checkout.outcome == 'success'
         shell: bash
         run: |-
           paths=()
@@ -832,7 +1036,7 @@ jobs:
           if [ "${#paths[@]}" -eq 0 ]; then echo '::warning::No matching original artifact paths'; fi
           tar -czf "$RUNNER_TEMP/artifacts.tgz" --files-from /dev/null "${paths[@]}"
       - name: Upload validation artifacts
-        if: always()
+        if: always() && steps.verify_checkout.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: validate_inventory_contracts
@@ -840,6 +1044,8 @@ jobs:
           retention-days: 7
           if-no-files-found: error
   validate_inventory_schema:
+    permissions:
+      contents: read
     name: validate:inventory-schema
     if: needs.validation_scope.outputs.mode == 'full'
     runs-on: ubuntu-24.04
@@ -850,9 +1056,18 @@ jobs:
       - name: Checkout exact source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          repository: OpenComerix/contracts-v2
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
           submodules: false
+      - name: Verify the exact checkout
+        id: verify_checkout
+        shell: sh
+        run: |-
+          set -eu
+          test -n "${GITHUB_SHA:-}"
+          test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Download artifacts from validate:inventory-contracts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -866,6 +1081,8 @@ jobs:
           sh scripts/inventory/validate-v1.sh .ci-artifacts/inventory-v1-authority-1-1-ci
           sh scripts/inventory/validate-v1.sh .ci-artifacts/inventory-v1-capture-authority-v2-ci'
   validate_finance_contracts:
+    permissions:
+      contents: read
     name: validate:finance-contracts
     needs: [validation_scope]
     if: needs.validation_scope.outputs.mode == 'full'
@@ -887,9 +1104,18 @@ jobs:
       - name: Checkout exact source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          repository: OpenComerix/contracts-v2
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
           submodules: false
+      - name: Verify the exact checkout
+        id: verify_checkout
+        shell: sh
+        run: |-
+          set -eu
+          test -n "${GITHUB_SHA:-}"
+          test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Prepare frozen dependencies
         id: dependencies
         uses: opencomerix/ci-templates/.github/actions/node-pnpm@50993e3a20827ca71db4383e19ac8159aed26404
@@ -915,7 +1141,7 @@ jobs:
           GIT_CONFIG_KEY_0: safe.directory
           GIT_CONFIG_VALUE_0: ${{ github.workspace }}
       - name: Package original artifact paths
-        if: always()
+        if: always() && steps.verify_checkout.outcome == 'success'
         shell: bash
         run: |-
           paths=()
@@ -925,7 +1151,7 @@ jobs:
           if [ "${#paths[@]}" -eq 0 ]; then echo '::warning::No matching original artifact paths'; fi
           tar -czf "$RUNNER_TEMP/artifacts.tgz" --files-from /dev/null "${paths[@]}"
       - name: Upload validation artifacts
-        if: always()
+        if: always() && steps.verify_checkout.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: validate_finance_contracts
@@ -933,6 +1159,8 @@ jobs:
           retention-days: 7
           if-no-files-found: error
   validate_finance_schema:
+    permissions:
+      contents: read
     name: validate:finance-schema
     if: needs.validation_scope.outputs.mode == 'full'
     runs-on: ubuntu-24.04
@@ -943,9 +1171,18 @@ jobs:
       - name: Checkout exact source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          repository: OpenComerix/contracts-v2
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
           submodules: false
+      - name: Verify the exact checkout
+        id: verify_checkout
+        shell: sh
+        run: |-
+          set -eu
+          test -n "${GITHUB_SHA:-}"
+          test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Download artifacts from validate:finance-contracts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -956,6 +1193,8 @@ jobs:
       - name: Run original validation commands
         run: docker run --rm --entrypoint /bin/sh -v "$PWD:/workspace" -w /workspace ghcr.io/sourcemeta/jsonschema:v16.10.0 -ec 'sh scripts/finance/validate-v1.sh .ci-artifacts/finance-v1-ci'
   validate_sales_contracts:
+    permissions:
+      contents: read
     name: validate:sales-contracts
     needs: [validation_scope]
     if: needs.validation_scope.outputs.mode == 'full' || needs.validation_scope.outputs.mode == 'sales-only'
@@ -977,9 +1216,18 @@ jobs:
       - name: Checkout exact source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          repository: OpenComerix/contracts-v2
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
           submodules: false
+      - name: Verify the exact checkout
+        id: verify_checkout
+        shell: sh
+        run: |-
+          set -eu
+          test -n "${GITHUB_SHA:-}"
+          test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Prepare frozen dependencies
         id: dependencies
         uses: opencomerix/ci-templates/.github/actions/node-pnpm@50993e3a20827ca71db4383e19ac8159aed26404
@@ -1044,7 +1292,7 @@ jobs:
           GIT_CONFIG_KEY_0: safe.directory
           GIT_CONFIG_VALUE_0: ${{ github.workspace }}
       - name: Package original artifact paths
-        if: always()
+        if: always() && steps.verify_checkout.outcome == 'success'
         shell: bash
         run: |-
           paths=()
@@ -1054,7 +1302,7 @@ jobs:
           if [ "${#paths[@]}" -eq 0 ]; then echo '::warning::No matching original artifact paths'; fi
           tar -czf "$RUNNER_TEMP/artifacts.tgz" --files-from /dev/null "${paths[@]}"
       - name: Upload validation artifacts
-        if: always()
+        if: always() && steps.verify_checkout.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: validate_sales_contracts
@@ -1062,6 +1310,8 @@ jobs:
           retention-days: 7
           if-no-files-found: error
   validate_sales_schema:
+    permissions:
+      contents: read
     name: validate:sales-schema
     if: needs.validation_scope.outputs.mode == 'full'
     runs-on: ubuntu-24.04
@@ -1072,9 +1322,18 @@ jobs:
       - name: Checkout exact source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          repository: OpenComerix/contracts-v2
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
           submodules: false
+      - name: Verify the exact checkout
+        id: verify_checkout
+        shell: sh
+        run: |-
+          set -eu
+          test -n "${GITHUB_SHA:-}"
+          test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Download artifacts from validate:sales-contracts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -1117,6 +1376,8 @@ jobs:
       - name: Validate private delivery of CAE commands and notices
         run: docker run --rm --user "$(id -u):$(id -g)" --network none --read-only --cap-drop ALL --security-opt no-new-privileges --entrypoint /bin/sh -v "$PWD:/workspace:ro" -w /workspace ghcr.io/sourcemeta/jsonschema:v16.10.0 -ec 'sh scripts/fiscal/validate-cae-ingress-v1.sh .ci-artifacts/sales-v2-cae-ingress-ci'
   validate_sale_flow_integration:
+    permissions:
+      contents: read
     name: validate:sale-flow-integration
     needs: [validation_scope]
     if: needs.validation_scope.outputs.mode == 'full'
@@ -1138,9 +1399,18 @@ jobs:
       - name: Checkout exact source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          repository: OpenComerix/contracts-v2
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
           submodules: false
+      - name: Verify the exact checkout
+        id: verify_checkout
+        shell: sh
+        run: |-
+          set -eu
+          test -n "${GITHUB_SHA:-}"
+          test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Prepare frozen dependencies
         id: dependencies
         uses: opencomerix/ci-templates/.github/actions/node-pnpm@50993e3a20827ca71db4383e19ac8159aed26404
@@ -1163,7 +1433,7 @@ jobs:
           GIT_CONFIG_KEY_0: safe.directory
           GIT_CONFIG_VALUE_0: ${{ github.workspace }}
       - name: Package original artifact paths
-        if: always()
+        if: always() && steps.verify_checkout.outcome == 'success'
         shell: bash
         run: |-
           paths=()
@@ -1173,7 +1443,7 @@ jobs:
           if [ "${#paths[@]}" -eq 0 ]; then echo '::warning::No matching original artifact paths'; fi
           tar -czf "$RUNNER_TEMP/artifacts.tgz" --files-from /dev/null "${paths[@]}"
       - name: Upload validation artifacts
-        if: always()
+        if: always() && steps.verify_checkout.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: validate_sale_flow_integration
@@ -1181,6 +1451,8 @@ jobs:
           retention-days: 7
           if-no-files-found: error
   validate_sale_flow_integration_schema:
+    permissions:
+      contents: read
     name: validate:sale-flow-integration-schema
     if: needs.validation_scope.outputs.mode == 'full'
     runs-on: ubuntu-24.04
@@ -1191,9 +1463,18 @@ jobs:
       - name: Checkout exact source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          repository: OpenComerix/contracts-v2
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
           submodules: false
+      - name: Verify the exact checkout
+        id: verify_checkout
+        shell: sh
+        run: |-
+          set -eu
+          test -n "${GITHUB_SHA:-}"
+          test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Download artifacts from validate:sale-flow-integration
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:

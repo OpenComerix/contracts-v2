@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {createGitReader} from './git-source.mjs';
 import {sha256} from './consumer-gate.mjs';
+import {projectHostingWorkflow} from '../../scripts/ci/hosting-history-v1.mjs';
 
 // Only the exact UA metadata can be projected for a historical reader.
 // In a complete scope require all new roots from the same reviewed cut.
@@ -168,12 +169,14 @@ const ingressAdmitted=Object.freeze({
 });
 export const ingressHash=ingressAdmitted[registry];
 export function checkIngressMetadata(path,bytes){
+  bytes=projectHostingWorkflow(path,bytes);
   if(Object.hasOwn(ingressAdmitted,path))assert.equal(digest(bytes),ingressAdmitted[path],'CAE_INGRESS_METADATA:'+path);
   return bytes;
 }
 export const ingressPaths=Object.freeze(Object.keys(ingressSource).filter(path=>!metadata.has(path)));
 export function beforeIngress(path,bytes,options){
   if(!metadata.has(path)||!Object.hasOwn(ingressSource,path))return bytes;
+  bytes=projectHostingWorkflow(path,bytes,options);
   const actual=digest(bytes,options);
   return actual===ingressSource[path]||actual===ingressAdmitted[path]?h5Source(path):bytes;
 }
@@ -187,6 +190,7 @@ export function checkFollowUpMetadata(path,bytes){
 export const followUpPaths=Object.freeze(Object.keys(followUpSource).filter(path=>!metadata.has(path)));
 export function beforeFollowUp(path,bytes,options){
   if(!metadata.has(path)||!Object.hasOwn(followUpSource,path))return bytes;
+  bytes=projectHostingWorkflow(path,bytes,options);
   const actual=digest(bytes,options);
   return actual===ingressSource[path]||actual===ingressAdmitted[path]||actual===followUpSource[path]||actual===followUpAdmitted[path]?uf(path):bytes;
 }
@@ -239,7 +243,7 @@ export function electronicScope(bytes,read,options){
   if(digest(bytes,options)!==revision[registry])return {registry:bytes,read,paths:[]};
   const snapshot=new Map();
   for(const path of paths){
-    const value=path===registry?bytes:read(path);
+    const value=path===registry?bytes:projectHostingWorkflow(path,read(path),options);
     assert(digest(value,options)===(revision[path]??source[path]),'TAX_PROFILE_SOURCE_DRIFT:ELECTRONIC:'+path);
     snapshot.set(path,metadata.has(path)?prior(path):Buffer.from(value));
   }
