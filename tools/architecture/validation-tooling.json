@@ -92,7 +92,7 @@
   "scripts/sales/identity-minimum-admission-v1.mjs": "1c24eb882006b17b255e9621ced2234400229e63ed7cc1300fd3a7ba016111d9",
   "test/sales/identity-minimum-admission-v1.test.mjs": "e4dd5d05ec0253912aff8cfc8948bce177e830277d4a109ce2902b34498feb5a",
   "scripts/sales/identity-delivery-admission-v1.mjs": "d60348a3d9c989f6ac273ed2fc69fe08855107f787e0cfdf4fae9ce4e4b937d7",
-  "test/sales/identity-delivery-admission-v1.test.mjs": "9e54d0ddb3d57dc7f41a44718969b635017a06f8f7c42d9e8e30371fb9430bb5",
+  "test/sales/identity-delivery-admission-v1.test.mjs": "9622d591efa6974fe9e7b71e851b8037ccc02386427df912950b1deb9b7b8b68",
   "tools/architecture/sale-offer-consumer-exports.mjs": "e827bc15c1175ba5e9cde35ed063f98e2c5850128767b79c648baf97cae13ded",
   "tools/architecture/cash-preparation-source-history.mjs": "876c2352a2613565a0d6e4b62d287c0aafdf26bcca25e70c34f8ef4361e805a1",
   "scripts/finance/cash-preparation-admission-v1.mjs": "8e5007e1366cc9eacdbb120224821495705af3734df4309c024c4d1ad77c5f24",

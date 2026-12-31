@@ -160,15 +160,20 @@ const workflowPath = '.github/workflows/ci.yml';
 const exactAdmission = 'node scripts/sales/identity-delivery-admission-v1.mjs --revision "$GITHUB_SHA"';
 const producerCondition = "needs.validation_scope.outputs.mode == 'full' || needs.validation_scope.outputs.mode == 'sales-only'";
 const lines = step => step.run?.split(/\r?\n/u) ?? [];
+const sourceCheckout = producer => producer.steps.find(step => step.uses?.startsWith('actions/checkout@'));
 
 function verifyCoverage(workflow) {
   assert.equal(admissionCommand, exactAdmission);
   const producer = workflow.jobs.validate_sales_contracts;
   assert.equal(producer.if, producerCondition);
   assert.equal(producer['continue-on-error'], undefined);
-  const checkout = producer.steps.find(step => step.uses?.startsWith('actions/checkout@'));
-  assert.equal(checkout.with['fetch-depth'], 0);
-  assert.equal(checkout.with.ref, undefined);
+  assert.deepEqual(sourceCheckout(producer).with, {
+    repository: 'OpenComerix/contracts-v2',
+    ref: '${{ github.sha }}',
+    'fetch-depth': 0,
+    'persist-credentials': false,
+    submodules: false,
+  });
   const stages = producer.steps.filter(step => lines(step).some(line =>
     line.includes('scripts/sales/identity-delivery-admission-v1.mjs')));
   assert.equal(stages.length, 1);
@@ -182,6 +187,16 @@ function verifyCoverage(workflow) {
 test('the Sales producer checks the exact CI revision under the source gate condition', () => {
   const workflow = current(workflowPath).toString('utf8');
   verifyCoverage(parse(workflow));
+  for (const [key, value] of [
+    ['repository', undefined], ['repository', 'OpenComerix/contracts'],
+    ['ref', undefined], ['ref', 'refs/heads/dev'], ['fetch-depth', 1],
+  ]) {
+    const altered = parse(workflow);
+    const checkout = sourceCheckout(altered.jobs.validate_sales_contracts).with;
+    if (value === undefined) delete checkout[key];
+    else checkout[key] = value;
+    assert.throws(() => verifyCoverage(altered), { code: 'ERR_ASSERTION' }, key);
+  }
   for (const change of ['true', exactAdmission.replace('$GITHUB_SHA', 'HEAD')])
     assert.throws(() => verifyCoverage(parse(workflow.replace(exactAdmission, change))));
   const changedCondition = parse(workflow);
