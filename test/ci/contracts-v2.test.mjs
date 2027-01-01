@@ -6,7 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { parse } from 'yaml';
 import hosting from '../../registry/hosting-v1.json' with { type: 'json' };
-import { projectHostingWorkflow } from '../../scripts/ci/hosting-history-v1.mjs';
+import { beforeToolchain, registeredRevision, projectHostingWorkflow } from '../../scripts/ci/hosting-history-v1.mjs';
 import { checkIngressMetadata } from '../../tools/architecture/electronic-history.mjs';
 import { createGitReader } from '../../tools/architecture/git-source.mjs';
 
@@ -19,6 +19,7 @@ const sh = process.platform === 'win32'
 const workflowPath = '.github/workflows/ci.yml';
 const original = createGitReader()(root, 'd5632446074aec371e51d1a5b02b776d8859d625');
 const publishedV2 = createGitReader()(root, 'a9884fd62ed099ed936ad63266bc9bb860cc2953');
+const registered = createGitReader()(root, registeredRevision);
 const historic = parse(original(workflowPath).toString('utf8'));
 const workflow = parse(readFileSync(path.join(root, workflowPath), 'utf8'));
 const scope = workflow.jobs.validation_scope;
@@ -153,14 +154,14 @@ test('declared SHA must match the Git checkout and the manual input selects the 
 
 test('the registration comment leaves the published V2 workflow structure intact', () => {
   const published = publishedV2(workflowPath);
-  const current = readFileSync(path.join(root, workflowPath));
+  const current = registered(workflowPath);
   assert(!current.equals(published));
-  assert.deepEqual(workflow, parse(published.toString('utf8')));
+  assert.deepEqual(parse(current.toString('utf8')), parse(published.toString('utf8')));
 });
 
 test('only the exact reviewed hosting workflows can provide earlier workflow bytes to historical gates', () => {
   const previous = original(workflowPath);
-  const variants = [publishedV2(workflowPath), readFileSync(path.join(root, workflowPath))];
+  const variants = [publishedV2(workflowPath), registered(workflowPath), readFileSync(path.join(root, workflowPath))];
   for (const variant of variants) {
     const projected = checkIngressMetadata(workflowPath, variant);
     assert.deepEqual(projected, previous);
@@ -195,7 +196,7 @@ test('the V2 scope protects all 22 former validation jobs and keeps their comman
     if (id === 'validation_scope') continue;
     assert(job.needs.includes('validation_scope'), id);
     assert(!job.if.includes('always()'), id);
-    const restored = structuredClone(job);
+    const restored = parse(registered(workflowPath).toString()).jobs[id];
     delete restored.permissions;
     delete restored.steps[index].with.repository;
     delete restored.steps[index].with.ref;
@@ -207,4 +208,79 @@ test('the V2 scope protects all 22 former validation jobs and keeps their comman
     }
     assert.deepEqual(restored, historic.jobs[id], id);
   }
+});
+
+test('live workflow changes only frozen preparation and the grouped architecture verification', () => {
+  const previous = registered(workflowPath).toString();
+  const approved = previous.replaceAll('PNPM_VERSION: 12.4.2', 'PNPM_VERSION: 12.10.0')
+    .replaceAll('opencomerix/ci-templates/.github/actions/node-pnpm@50993e3a20827ca71db4383e19ac8159aed26404',
+      './scripts/ci/node-pnpm')
+    .replace('pnpm registry:check\n          pnpm contracts:consumers\n          pnpm contracts:impact --output',
+      'node tools/architecture/cli.mjs verify --output');
+  assert.deepEqual(workflow, parse(approved));
+  const steps = Object.values(workflow.jobs).flatMap(job => job.steps);
+  assert.equal(steps.filter(step => step.uses === './scripts/ci/node-pnpm').length, 8);
+  const action = parse(readFileSync('scripts/ci/node-pnpm/action.yml', 'utf8'));
+  const validate = value => {
+    const [declarations, restore, install] = value.runs.steps;
+    assert.equal(value.runs.using, 'composite');
+    assert.equal(value.runs.steps.length, 3);
+    assert.equal(restore.uses, 'actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9');
+    assert.match(restore.with.key, /pnpm12\.10\.0.*hashFiles\('pnpm-lock.yaml', 'package.json', '.node-version', 'scripts\/ci\/node-pnpm\/action.yml'\)/);
+    assert.match(declarations.run, /test "\$MODE" = ignore-scripts/);
+    assert.match(declarations.run, /test "\$PNPM_VERSION" = 12\.10\.0/);
+    assert.match(install.run, /pinned=pnpm@12\.10\.0\+sha512\.[a-f0-9]{128}\n/);
+    assert.match(install.run, /test "\$\(corepack "\$pinned" --version\)" = 12\.10\.0/);
+    assert.match(install.run, /lock=\$\(sha256sum pnpm-lock.yaml\)/);
+    assert.match(install.run, /pnpm install --frozen-lockfile --ignore-scripts --store-dir .pnpm-store\n/);
+    assert.match(install.run, /test "\$\(sha256sum pnpm-lock.yaml\)" = "\$lock"/);
+    assert(value.runs.steps.every(step => !step.if && !step['continue-on-error']));
+  };
+  validate(action);
+  for (const token of ['--frozen-lockfile', '--ignore-scripts', 'sha512.', '12.10.0', 'sha256sum']) {
+    const wrong = structuredClone(action);
+    wrong.runs.steps[2].run = wrong.runs.steps[2].run.replace(token, '');
+    assert.throws(() => validate(wrong));
+  }
+  for (const file of ['package.json', 'pnpm-lock.yaml']) {
+    const bytes = readFileSync(file);
+    assert.deepEqual(beforeToolchain(file, bytes), registered(file));
+    const altered = Buffer.concat([bytes, Buffer.from('\n')]);
+    assert.equal(beforeToolchain(file, altered), altered);
+  }
+});
+
+test('the actual setup checks reject wrong Node and pnpm versions before installation', t => {
+  const action = parse(readFileSync('scripts/ci/node-pnpm/action.yml', 'utf8'));
+  const [declarations, , install] = action.runs.steps;
+  const pnpmCheck = install.run.split('\n').filter(line => line.includes('$(pnpm --version)'));
+  assert.equal(pnpmCheck.length, 1);
+  const directory = mkdtempSync(path.join(tmpdir(), 'contracts-versions-'));
+  t.after(() => {
+    assert.equal(path.dirname(path.resolve(directory)), path.resolve(tmpdir()));
+    assert(path.basename(directory).startsWith('contracts-versions-'));
+    rmSync(directory, { recursive: true, force: true });
+  });
+  const pkg = JSON.parse(readFileSync('package.json'));
+  const check = ({ node = '24.21.0', pnpm = '12.10.0', file = '24.21.0', declared = '12.10.0', metadata = pkg } = {}) => {
+    writeFileSync(path.join(directory, '.node-version'), file + '\n');
+    writeFileSync(path.join(directory, 'package.json'), JSON.stringify(metadata));
+    // The executable version probes are local fixtures. No distribution is downloaded or enabled.
+    const probes = [
+      'node() { if [ "$1" = --version ]; then echo "v$TEST_NODE"; else command node "$@"; fi; }',
+      'pnpm() { test "$1" = --version && echo "$TEST_PNPM"; }',
+    ];
+    const run = spawnSync(sh, ['-ec', [...probes, declarations.run, pnpmCheck[0]].join('\n')], {
+      env: { ...process.env, TEST_NODE: node, TEST_PNPM: pnpm, PNPM_VERSION: declared, MODE: 'ignore-scripts' },
+      cwd: directory, encoding: 'utf8',
+    });
+    assert.equal(run.error, undefined);
+    return run.status;
+  };
+  assert.equal(check(), 0);
+  for (const mutation of [
+    { node: '24.20.0' }, { pnpm: '12.9.0' }, { declared: '12.9.0' }, { file: '24.22.0' },
+    { metadata: { ...pkg, packageManager: 'pnpm@12.9.0' } },
+    { metadata: { ...pkg, engines: { ...pkg.engines, pnpm: '12.9.0' } } },
+  ]) assert.equal(check(mutation), 1);
 });

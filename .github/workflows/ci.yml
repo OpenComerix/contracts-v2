@@ -103,7 +103,7 @@ jobs:
       image: node:24.21.0-bookworm-slim
     env:
       COREPACK_HOME: ${{ github.workspace }}/.corepack-cache
-      PNPM_VERSION: 12.4.2
+      PNPM_VERSION: 12.10.0
       PNPM_STORE_DIR: .pnpm-store
     steps:
       - name: Install checkout and test tools
@@ -144,7 +144,7 @@ jobs:
       REDOCLY_TELEMETRY: off
       REDOCLY_SUPPRESS_UPDATE_NOTICE: "true"
       COREPACK_HOME: ${{ github.workspace }}/.corepack-cache
-      PNPM_VERSION: 12.4.2
+      PNPM_VERSION: 12.10.0
       PNPM_STORE_DIR: .pnpm-store
     steps:
       - name: Install checkout and test tools
@@ -328,7 +328,7 @@ jobs:
       image: node:24.21.0-bookworm-slim
     env:
       COREPACK_HOME: ${{ github.workspace }}/.corepack-cache
-      PNPM_VERSION: 12.4.2
+      PNPM_VERSION: 12.10.0
       PNPM_STORE_DIR: .pnpm-store
     steps:
       - name: Install checkout and test tools
@@ -408,7 +408,7 @@ jobs:
       NPM_CONFIG_CACHE: ${{ github.workspace }}/.npm-cache
       COREPACK_HOME: ${{ github.workspace }}/.corepack-cache
       GIT_DEPTH: "0"
-      PNPM_VERSION: 12.4.2
+      PNPM_VERSION: 12.10.0
       PNPM_STORE_DIR: .pnpm-store
     steps:
       - name: Install checkout and test tools
@@ -430,7 +430,7 @@ jobs:
           test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Prepare frozen dependencies
         id: dependencies
-        uses: opencomerix/ci-templates/.github/actions/node-pnpm@50993e3a20827ca71db4383e19ac8159aed26404
+        uses: ./scripts/ci/node-pnpm
         with:
           install-mode: ignore-scripts
       - name: Restore exact Redocly cache
@@ -447,9 +447,7 @@ jobs:
           node --test --test-reporter=tap test/ci/*.test.mjs
           node --test test/observability/pwa-telemetry-v1.test.mjs
           node scripts/observability/pwa-telemetry-admission-v1.mjs --revision "$GITHUB_SHA"
-          pnpm registry:check
-          pnpm contracts:consumers
-          pnpm contracts:impact --output .ci-artifacts/contract-impact.json
+          node tools/architecture/cli.mjs verify --output .ci-artifacts/contract-impact.json
         env:
           GIT_CONFIG_COUNT: "1"
           GIT_CONFIG_KEY_0: safe.directory
@@ -513,7 +511,7 @@ jobs:
       GIT_DEPTH: "0"
       REDOCLY_TELEMETRY: off
       REDOCLY_SUPPRESS_UPDATE_NOTICE: "true"
-      PNPM_VERSION: 12.4.2
+      PNPM_VERSION: 12.10.0
       PNPM_STORE_DIR: .pnpm-store
     steps:
       - name: Install checkout and test tools
@@ -535,7 +533,7 @@ jobs:
           test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Prepare frozen dependencies
         id: dependencies
-        uses: opencomerix/ci-templates/.github/actions/node-pnpm@50993e3a20827ca71db4383e19ac8159aed26404
+        uses: ./scripts/ci/node-pnpm
         with:
           install-mode: ignore-scripts
       - name: Restore exact Redocly cache
@@ -688,7 +686,7 @@ jobs:
       GIT_DEPTH: "0"
       REDOCLY_TELEMETRY: off
       REDOCLY_SUPPRESS_UPDATE_NOTICE: "true"
-      PNPM_VERSION: 12.4.2
+      PNPM_VERSION: 12.10.0
       PNPM_STORE_DIR: .pnpm-store
     steps:
       - name: Install checkout and test tools
@@ -710,7 +708,7 @@ jobs:
           test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Prepare frozen dependencies
         id: dependencies
-        uses: opencomerix/ci-templates/.github/actions/node-pnpm@50993e3a20827ca71db4383e19ac8159aed26404
+        uses: ./scripts/ci/node-pnpm
         with:
           install-mode: ignore-scripts
       - name: Restore exact Redocly cache
@@ -872,7 +870,7 @@ jobs:
       CONTRACTS_CACHE_POLICY: pull
       NPM_CONFIG_CACHE: ${{ github.workspace }}/.npm-cache
       COREPACK_HOME: ${{ github.workspace }}/.corepack-cache
-      PNPM_VERSION: 12.4.2
+      PNPM_VERSION: 12.10.0
       PNPM_STORE_DIR: .pnpm-store
     steps:
       - name: Install checkout and test tools
@@ -894,7 +892,7 @@ jobs:
           test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Prepare frozen dependencies
         id: dependencies
-        uses: opencomerix/ci-templates/.github/actions/node-pnpm@50993e3a20827ca71db4383e19ac8159aed26404
+        uses: ./scripts/ci/node-pnpm
         with:
           install-mode: ignore-scripts
       - name: Restore exact Redocly cache
@@ -979,7 +977,7 @@ jobs:
       GIT_DEPTH: "0"
       REDOCLY_TELEMETRY: off
       REDOCLY_SUPPRESS_UPDATE_NOTICE: "true"
-      PNPM_VERSION: 12.4.2
+      PNPM_VERSION: 12.10.0
       PNPM_STORE_DIR: .pnpm-store
     steps:
       - name: Install checkout and test tools
@@ -1001,7 +999,7 @@ jobs:
           test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Prepare frozen dependencies
         id: dependencies
-        uses: opencomerix/ci-templates/.github/actions/node-pnpm@50993e3a20827ca71db4383e19ac8159aed26404
+        uses: ./scripts/ci/node-pnpm
         with:
           install-mode: ignore-scripts
       - name: Restore exact Redocly cache
@@ -1097,7 +1095,7 @@ jobs:
       GIT_DEPTH: "0"
       REDOCLY_TELEMETRY: off
       REDOCLY_SUPPRESS_UPDATE_NOTICE: "true"
-      PNPM_VERSION: 12.4.2
+      PNPM_VERSION: 12.10.0
       PNPM_STORE_DIR: .pnpm-store
     steps:
       - name: Install checkout and test tools
@@ -1119,7 +1117,7 @@ jobs:
           test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Prepare frozen dependencies
         id: dependencies
-        uses: opencomerix/ci-templates/.github/actions/node-pnpm@50993e3a20827ca71db4383e19ac8159aed26404
+        uses: ./scripts/ci/node-pnpm
         with:
           install-mode: ignore-scripts
       - name: Restore exact Redocly cache
@@ -1209,7 +1207,7 @@ jobs:
       GIT_DEPTH: "0"
       REDOCLY_TELEMETRY: off
       REDOCLY_SUPPRESS_UPDATE_NOTICE: "true"
-      PNPM_VERSION: 12.4.2
+      PNPM_VERSION: 12.10.0
       PNPM_STORE_DIR: .pnpm-store
     steps:
       - name: Install checkout and test tools
@@ -1231,7 +1229,7 @@ jobs:
           test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Prepare frozen dependencies
         id: dependencies
-        uses: opencomerix/ci-templates/.github/actions/node-pnpm@50993e3a20827ca71db4383e19ac8159aed26404
+        uses: ./scripts/ci/node-pnpm
         with:
           install-mode: ignore-scripts
       - name: Restore exact Redocly cache
@@ -1392,7 +1390,7 @@ jobs:
       GIT_DEPTH: "0"
       REDOCLY_TELEMETRY: off
       REDOCLY_SUPPRESS_UPDATE_NOTICE: "true"
-      PNPM_VERSION: 12.4.2
+      PNPM_VERSION: 12.10.0
       PNPM_STORE_DIR: .pnpm-store
     steps:
       - name: Install checkout and test tools
@@ -1414,7 +1412,7 @@ jobs:
           test "$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Prepare frozen dependencies
         id: dependencies
-        uses: opencomerix/ci-templates/.github/actions/node-pnpm@50993e3a20827ca71db4383e19ac8159aed26404
+        uses: ./scripts/ci/node-pnpm
         with:
           install-mode: ignore-scripts
       - name: Restore exact Redocly cache

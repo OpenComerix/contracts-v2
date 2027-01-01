@@ -1,17 +1,16 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  canonical,
   sha256,
   readJSON,
   readLocal,
   validateShape,
   validateConsumer,
-  safePath,
   parseJSON,
+  safePath,
 } from './consumer-gate.mjs';
 import {
   gitReader,
@@ -21,18 +20,22 @@ import {
   parseSource,
   operationPointers,
 } from './graph.mjs';
-import { domainIndex, validateCoverage, verifyLocalSnapshot } from './registry.mjs';
+import { validateCoverage } from './registry.mjs';
+import { applyFiles, checkPins, checkDisclosure, checkout, compareLocal, deriveIndex, encoded, generate, reviewTarget, withInputs } from './destination.mjs';
+import { verifyDisclosure, verifyPublication } from './published.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const launcher = path.resolve(root, '../..');
+const destination = { '--target': true, '--approval': true, '--directory': true };
 const args = process.argv.slice(2),
   command = args.shift();
 const options = {
   registry: {},
-  consumers: { '--local': false },
-  sync: { '--write': false },
+  consumers: { '--local': false, ...destination },
+  verify: { '--output': true },
+  index: { '--name': true, '--write': false },
+  sync: { ...destination, '--write': false },
   impact: { '--revision': true, '--output': true },
-  'import-published': { '--service': true, '--revision': true, '--write': false },
+  'import-published': { ...destination, '--write': false },
 };
 assert(Object.hasOwn(options, command), 'Unknown architecture command');
 const seenOptions = new Set();
@@ -52,7 +55,7 @@ const option = (name) => {
   return args[index + 1];
 };
 const registry = readJSON(root, 'registry/contracts.json');
-const index = readJSON(root, 'registry/consumers/index.json');
+const index = command === 'index' ? null : readJSON(root, 'registry/consumers/index.json');
 const manifestSchema = readJSON(root, 'registry/manifest-v1.schema.json');
 const lockSchema = readJSON(root, 'registry/lock-v1.schema.json');
 const json = (file, value) => {
@@ -132,13 +135,9 @@ const checkRegistry = () => {
   const domains = new Set(
     [...registry.contracts, ...registry.planned].map((row) => row.domain),
   );
-  for (const domain of domains) {
-    const actual = readJSON(root, domain + '/index.json');
-    assert.deepEqual(
-      actual,
-      domainIndex(registry, domain),
-      'Domain/surface/version index drift',
-    );
+  for (const name of [...domains, 'consumers']) {
+    const [file, expected] = deriveIndex(registry, name);
+    assert(worktreeReader(root)(file).equals(expected), 'Index drift ' + file);
   }
   validateCoverage(index, registry.requiredConsumers);
   return {
@@ -149,7 +148,10 @@ const checkRegistry = () => {
   };
 };
 const registeredSnapshot = (row) => {
-  const snapshot = verifySnapshot(readJSON(root, 'registry/consumers/' + row.file));
+  const file = 'registry/consumers/' + row.file;
+  const bytes = worktreeReader(root)(file);
+  checkDisclosure(root, file, bytes);
+  const snapshot = verifySnapshot(parseJSON(bytes.toString('utf8')));
   assert.equal(snapshot.manifest.service, row.service, 'Consumer snapshot identity drift');
   return snapshot;
 };
@@ -179,6 +181,7 @@ const verifySnapshot = (snapshot) => {
     'Snapshot admission drift',
   );
   assert.equal(snapshot.lock.service, snapshot.manifest.service);
+  checkPins(registry, snapshot.manifest, snapshot.lock.entries);
   const regenerated = makeLock(
     root,
     snapshot.manifest,
@@ -213,185 +216,92 @@ const verifySnapshot = (snapshot) => {
   }
   return snapshot;
 };
-function localSnapshot(row, write = false) {
-  const dir = safePath(launcher, row.localDirectory);
-  const manifestBytes = readLocal(dir, 'contracts.manifest.json'),
-    manifest = parseJSON(manifestBytes.toString('utf8'));
-  validateShape(manifest, manifestSchema);
-  assert.equal(manifest.service, row.service);
-  // Existing admitted revisions survive regeneration; a new HEAD is not a migration.
-  const existing = existsSync(path.join(dir, 'contracts.lock.json'))
-    ? readJSON(dir, 'contracts.lock.json')
-    : null;
-  const lock = makeLock(root, manifest, manifestBytes, registry, existing?.entries ?? []);
-  for (const asset of lock.assets) {
-    const bytes = readLocal(dir, asset.destination);
-    asset.localSha256 = sha256(bytes);
-    if (asset.representation === 'exact')
-      assert.equal(asset.localSha256, asset.sourceSha256, 'Copy differs from source');
-    else {
-      const entry = lock.entries.find((item) => item.id === asset.contractId);
-      assert.equal(
-        canonical(parseJSON(bytes.toString('utf8'))),
-        canonical(parseJSON(gitReader(root, entry.commit)(asset.sourcePath).toString('utf8'))),
-        'JSON transformation changed semantics',
-      );
-    }
-  }
-  const snapshot = {
-    formatVersion: 1,
-    publication: 'local-candidate',
-    sourceRepository: 'opencomerix/' + row.service,
-    sourceCommit: git(dir, 'rev-parse', 'HEAD'),
-    manifestSha256: sha256(manifestBytes),
-    lockSha256: sha256(JSON.stringify(lock, null, 2) + '\n'),
-    manifest,
-    lock,
-  };
-  if (write) {
-    json(path.join(dir, 'contracts.lock.json'), lock);
-    const sources = [
-      ['tools/architecture/consumer-gate.mjs', '.contracts/gate.mjs'],
-      ['registry/manifest-v1.schema.json', '.contracts/manifest-v1.schema.json'],
-      ['registry/lock-v1.schema.json', '.contracts/lock-v1.schema.json'],
-    ];
-    const tooling = sources.map(([sourcePath, destination]) => {
-      const bytes = readLocal(root, sourcePath),
-        target = safePath(dir, destination);
-      mkdirSync(path.dirname(target), { recursive: true });
-      writeFileSync(target, bytes);
-      return { sourcePath, destination, sha256: sha256(bytes) };
-    });
-    json(path.join(dir, '.contracts/provenance.json'), {
-      formatVersion: 1,
-      sourceRepository: 'opencomerix/contracts',
-      publication: 'local-candidate',
-      sourceBaseCommit: registry.baselineCommit,
-      files: tooling,
-    });
-    json(path.join(root, 'registry/consumers', row.file), snapshot);
-  }
-  return snapshot;
-}
-function publishedSnapshot(row, revision) {
-  assert(/^[a-f0-9]{40}$/.test(revision ?? ''), 'Published import requires immutable commit');
-  const dir = safePath(launcher, row.localDirectory);
-  assert.equal(git(dir, 'rev-parse', revision + '^{commit}'), revision);
-  const manifestBytes = execFileSync('git', [
-    '-C',
-    dir,
-    'show',
-    revision + ':contracts.manifest.json',
-  ]);
-  const lockBytes = execFileSync('git', ['-C', dir, 'show', revision + ':contracts.lock.json']);
-  return {
-    formatVersion: 1,
-    publication: 'published',
-    sourceRepository: 'opencomerix/' + row.service,
-    sourceCommit: revision,
-    manifestSha256: sha256(manifestBytes),
-    lockSha256: sha256(lockBytes),
-    manifest: parseJSON(manifestBytes.toString('utf8')),
-    lock: parseJSON(lockBytes.toString('utf8')),
-  };
-}
-if (command === 'registry') console.log(JSON.stringify(checkRegistry()));
-else if (command === 'sync') {
-  assert(
-    args.includes('--write'),
-    'sync requires explicit --write; never runs in verification CI',
-  );
-  checkRegistry();
-  for (const row of index.consumers) {
-    const snapshot = localSnapshot(row, true);
-    verifySnapshot(snapshot);
-    console.log(JSON.stringify(validateConsumer(safePath(launcher, row.localDirectory))));
-  }
-} else if (command === 'consumers') {
-  checkRegistry();
-  const results = [];
-  for (const row of index.consumers) {
-    const snapshot = registeredSnapshot(row);
-    if (args.includes('--local')) {
-      const dir = safePath(launcher, row.localDirectory);
-      assert(existsSync(dir), 'Consumer checkout unavailable');
-      verifyLocalSnapshot(localSnapshot(row), snapshot, (revision) =>
-        publishedSnapshot(row, revision),
-      );
-      results.push(validateConsumer(dir));
-      const tooling = readJSON(dir, '.contracts/provenance.json');
-      for (const file of tooling.files)
-        assert(
-          readLocal(dir, file.destination).equals(readLocal(root, file.sourcePath)),
-          'Vendored verifier differs from canonical tooling',
-        );
-    } else
-      results.push({
-        service: snapshot.manifest.service,
-        publication: snapshot.publication,
-        sourceCommit: snapshot.sourceCommit,
-        dependencies: snapshot.lock.entries.length,
-      });
-  }
-  console.log(JSON.stringify({ coverage: index.coverage, consumers: results }));
-} else if (command === 'impact') {
-  validateCoverage(index, registry.requiredConsumers);
-  const revision = option('--revision') ?? 'WORKTREE';
-  const read = revision === 'WORKTREE' ? worktreeReader(root) : gitReader(root, revision);
-  const snapshots = index.consumers.map(registeredSnapshot);
-  const graph = snapshots.flatMap((snapshot) =>
-    snapshot.lock.entries.map((entry) => ({
-      service: snapshot.manifest.service,
-      contract: entry.id,
-      role: entry.role,
-      version: entry.version,
-      lockedCommit: entry.commit,
-      operations: entry.operations,
-      units: entry.units.map((unit) => unit.path + '#' + unit.pointer),
-    })),
-  );
-  const report = {
-    formatVersion: 1,
-    candidate: revision,
-    coverage: index.coverage,
-    publication: index.lifecycle,
-    automaticDispatch: false,
-    graph,
-    consumers: snapshots.map((snapshot) => impactForConsumer(snapshot, registry, read)),
-  };
-  const output = option('--output');
-  if (output) json(safePath(root, output), report);
-  console.log(JSON.stringify(report, null, 2));
-  if (
-    report.consumers.some((row) =>
-      row.dependencies.some((dependency) =>
-        ['unresolved', 'review-required'].includes(dependency.classification),
-      ),
-    )
-  )
-    process.exitCode = 2;
-} else if (command === 'import-published') {
-  const service = option('--service'),
-    revision = option('--revision');
-  assert(/^[a-f0-9]{40}$/.test(revision ?? ''), 'Published import requires immutable commit');
-  const row = index.consumers.find((item) => item.service === service);
-  assert(row, 'Unknown consumer');
-  const snapshot = publishedSnapshot(row, revision);
+function directed() {
+  const published = command === 'import-published';
+  const approvalPath = realpathSync(option('--target'));
+  assert(!approvalPath.startsWith(root + path.sep), 'Keep approval outside Contracts');
+  const target = reviewTarget(readFileSync(approvalPath), option('--approval'),
+    readJSON(root, 'registry/hosting-v1.json'), published ? 'published' : 'local-candidate');
+  const consumer = checkout(option('--directory'), target);
+  if (published) verifyPublication(target, consumer.atCommit('.github/workflows/ci.yml'));
+  const { files, snapshot } = generate(root, registry, target, consumer);
   verifySnapshot(snapshot);
-  assert(
-    args.includes('--write'),
-    'Published import requires explicit --write and prior publication/pipeline authorization',
-  );
-  json(path.join(root, 'registry/consumers', row.file), snapshot);
-  console.log(
-    JSON.stringify({
-      service,
-      revision,
-      publication: 'published',
-      pipelineVerification: 'Required by operator; not inferred from Git presence',
-    }),
-  );
-} else
-  throw new Error(
-    'Usage: registry | consumers [--local] | sync --write | impact [--revision SHA] [--output relative.json] | import-published --service NAME --revision SHA --write',
-  );
+  const write = args.includes('--write');
+  if (published) {
+    const row = index.consumers.find(item => item.service === target.module);
+    assert(row, 'Missing public admission');
+    for (const [file, bytes] of files) {
+      assert(consumer.atCommit(file).equals(bytes), 'Published consumer files drift');
+    }
+    verifyDisclosure(target, snapshot);
+    const file = 'registry/consumers/' + row.file;
+    checkDisclosure(root, file, encoded(snapshot));
+    applyFiles(root, new Map([[file, encoded(snapshot)]]), write);
+  } else {
+    if (command === 'consumers') {
+      const row = index.consumers.find(item => item.service === target.module);
+      compareLocal(snapshot, row && registeredSnapshot(row), consumer.atRevision);
+    }
+    applyFiles(consumer.base, files, write);
+    validateConsumer(consumer.base);
+  }
+  console.log(JSON.stringify({ publication: target.publication, verified: true }));
+}
+if (command === 'index') {
+  const entry = deriveIndex(registry, option('--name'));
+  applyFiles(root, new Map([entry]), args.includes('--write'));
+} else if (command === 'registry') console.log(JSON.stringify(checkRegistry()));
+else if (command === 'sync' || command === 'import-published' || args.includes('--local')) {
+  checkRegistry();
+  try { directed(); }
+  catch { throw new Error('Consumer verification failed. Check private approval, pins, files and CI.'); }
+} else {
+  assert(!Object.keys(destination).some(key => args.includes(key)), 'Private target requires --local');
+  if (command !== 'impact') console.log(JSON.stringify(checkRegistry()));
+  else validateCoverage(index, registry.requiredConsumers);
+  const snapshots = index.consumers.map(registeredSnapshot);
+  if (command !== 'impact') {
+    const consumers = snapshots.map(snapshot => ({
+      service: snapshot.manifest.service,
+      publication: snapshot.publication,
+      sourceCommit: snapshot.sourceCommit,
+      dependencies: snapshot.lock.entries.length,
+    }));
+    console.log(JSON.stringify({ coverage: index.coverage, consumers }));
+  }
+  if (command !== 'consumers') {
+    const revision = option('--revision') ?? 'WORKTREE';
+    const read = revision === 'WORKTREE' ? worktreeReader(root) : gitReader(root, revision);
+    const graph = snapshots.flatMap((snapshot) =>
+      snapshot.lock.entries.map((entry) => ({
+        service: snapshot.manifest.service,
+        contract: entry.id,
+        role: entry.role,
+        version: entry.version,
+        lockedCommit: entry.commit,
+        operations: entry.operations,
+        units: entry.units.map((unit) => unit.path + '#' + unit.pointer),
+      })),
+    );
+    const report = {
+      formatVersion: 1,
+      candidate: revision,
+      coverage: index.coverage,
+      publication: index.lifecycle,
+      automaticDispatch: false,
+      graph,
+      consumers: withInputs(read, shared => snapshots.map(snapshot => impactForConsumer(snapshot, registry, shared))),
+    };
+    const output = option('--output');
+    if (output) json(safePath(root, output), report);
+    console.log(JSON.stringify(report, null, 2));
+    if (
+      report.consumers.some((row) =>
+        row.dependencies.some((dependency) =>
+          ['unresolved', 'review-required'].includes(dependency.classification),
+        ),
+      )
+    )
+      process.exitCode = 2;
+  }
+}

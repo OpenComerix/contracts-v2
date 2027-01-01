@@ -1,3 +1,4 @@
+import {beforeToolchain} from '../../scripts/ci/hosting-history-v1.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash} from 'node:crypto';
@@ -11,7 +12,8 @@ import {matrix,sample,policy,profiles,invoice,administration,delivery,corpus,own
 import {rows} from '../../scripts/fiscal/homologation-vectors-v1.mjs';
 import {digest,change,uid} from '../../scripts/fiscal/cae-vectors-v1.mjs';
 
-const raw=worktreeReader(process.cwd());
+const checkoutBytes=worktreeReader(process.cwd());
+const raw=path=>beforeToolchain(path,checkoutBytes(path));
 const source=createGitReader()(process.cwd(),'f03038622ec1827871927d56ff8b3f5039c25dc0');
 const prior=createGitReader()(process.cwd(),base),before=JSON.parse(prior(registryFile));
 const workflow='.github/workflows/ci.yml',native='scripts/fiscal/validate-electronic-v1.sh';

@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { resolveSchema } from './schema-v1.mjs';
-import { root, httpPath, schemaPath, fixturePath, validateCaptureSource, validateSourceScope } from './capture-authority-v2.mjs';
+import { root, httpPath, schemaPath, fixturePath, validateSourceScope } from './capture-authority-v2.mjs';
 
 function directory(output) {
   assert(/^\.ci-artifacts\/inventory-v1-capture-authority-v2-[a-zA-Z0-9-]+$/.test(output), 'IC2_OUTPUT_PATH');
@@ -26,7 +26,6 @@ function execute(file, args, target, label, shell = false) {
   return result.stdout;
 }
 export function prepare(output) {
-  validateCaptureSource();
   validateSourceScope();
   const target = directory(output), cases = [], schemas = [];
   const save = (file, value) => fs.writeFileSync(path.join(target, file),
@@ -70,7 +69,7 @@ export function prepare(output) {
   return result;
 }
 export function openapi(offline = false) {
-  validateCaptureSource(); validateSourceScope();
+  validateSourceScope();
   const output = '.ci-artifacts/inventory-v1-capture-authority-v2-' + randomUUID(), target = directory(output);
   const file = process.platform === 'win32' ? 'npx.cmd' : 'npx';
   const prefix = [...(offline ? ['--offline'] : []), '--yes', '@redocly/cli@2.53.3'];

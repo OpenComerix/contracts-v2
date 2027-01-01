@@ -1,3 +1,4 @@
+import {beforeToolchain} from '../../scripts/ci/hosting-history-v1.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {parse} from 'yaml';
@@ -12,7 +13,8 @@ import {sourceCommit,expectedMetadata,checkInitial,revisionArgument,verifyAdmiss
   from '../../scripts/fiscal/cae-ingress-admission-v1.mjs';
 
 const git=createGitReader(),prior=git(process.cwd(),base),source=git(process.cwd(),sourceCommit);
-const raw=worktreeReader(process.cwd());
+const checkoutBytes=worktreeReader(process.cwd());
+const raw=path=>beforeToolchain(path,checkoutBytes(path));
 const metadata=[registry,...domains.map(d=>d+'/index.json'),workflow,map];
 const verifier='scripts/fiscal/cae-ingress-admission-v1.mjs';
 const encode=v=>Buffer.from(JSON.stringify(v,null,2)+'\n');
@@ -166,8 +168,8 @@ test('the reviewed CAE ingress workflow requires exact CAE ingress preparation, 
   coverage(value);
   for(const fragment of [...commands,validate,'for path in .ci-artifacts/sales-v2-*/; do',
     'tar -xzf "$RUNNER_TEMP/validate_sales_contracts/artifacts.tgz"','pnpm contracts:types:check',
-    'node scripts/validate-contract-refs.mjs --self-test','pnpm registry:check','pnpm contracts:consumers',
-    'pnpm contracts:impact --output .ci-artifacts/contract-impact.json'])
+    'node scripts/validate-contract-refs.mjs --self-test',
+    'node tools/architecture/cli.mjs verify --output .ci-artifacts/contract-impact.json'])
     for(const replacement of ['',fragment+fragment])
       assert.throws(()=>coverage(value.replace(fragment,replacement)),assert.AssertionError);
   for(const replacement of [command.replace('$GITHUB_SHA','HEAD'),command.replace(' --revision "$GITHUB_SHA"','')])

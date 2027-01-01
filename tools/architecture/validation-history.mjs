@@ -1,3 +1,4 @@
+import {beforeToolchain} from '../../scripts/ci/hosting-history-v1.mjs';
 import {projectOperationalFile,projectOperationalDocument,withOperationalScope} from '../../scripts/identity/operational-context-history-v1.mjs';
 import assert from 'node:assert/strict';
 import { projectSaleOfferConsumerDocument, projectSaleOfferConsumerFile, saleOfferConsumerBase, saleOfferConsumerPaths } from './sale-offer-consumer-exports.mjs';
@@ -198,7 +199,7 @@ export function withRepositoryValidationScope(paths, readSource, { local = false
       ? projectExtendedIdentityIndex(bytes, extendedRegistry) : bytes;
   }, historicalWorkflow);
   if (pwaPaths.length) includeLaterAdmissionPaths(allowed, registry);
-  includeCompletedTypesPaths(allowed, read);
+  includeCompletedTypesPaths(allowed, file => beforeToolchain(file, read(file)));
   return allowed;
 }
 export function withReuseCandidateScope(paths, read) {
@@ -359,6 +360,12 @@ export function projectReviewedDocument(revision,file,value) {
 // neither extend the allowed paths nor replace the reviewed expectations.
 const salesAuthorityBridge = 'scripts/sales/inventory-step-consumer-v1.mjs';
 const toolingPaths = Object.freeze([
+  'test/architecture/destination.test.mjs',
+  'tools/architecture/destination.mjs',
+  'tools/architecture/published.mjs',
+  'tools/architecture/cli.mjs',
+  'scripts/ci/node-pnpm/action.yml',
+  'scripts/inventory/run-capture-authority-v2.mjs',
   'registry/hosting-v1.json',
   'scripts/ci/hosting-history-v1.mjs',
   'test/ci/contracts-v2.test.mjs',
@@ -598,7 +605,7 @@ const toolingPaths = Object.freeze([
   'scripts/licensing/prepare-cash-resumption-v1.mjs',
   'test/licensing/cash-resumption-v1.test.mjs',
 ]);
-const toolingReferenceSha256 = '172b4b9ca88b996f2eb8eb7a6cfca24d39ae06599575d69495e1f8af5aae06d1';
+const toolingReferenceSha256 = '9cb286a178918737384f46ffff33f94882849bdc4a9ca718ab156c9a39377b62';
 const toolingHashes = Object.freeze({ ...reviewedTooling });
 const toolingReference = 'tools/architecture/validation-tooling.json';
 const toolingReferenceText = JSON.stringify(toolingHashes, null, 2) + '\n';

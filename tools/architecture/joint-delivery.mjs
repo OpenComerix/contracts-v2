@@ -1,3 +1,14 @@
+import { beforeToolchain } from '../../scripts/ci/hosting-history-v1.mjs';
+
+// These closed deliveries included the original toolchain as a semantic input.
+// New deliveries, other paths and unknown byte sequences remain exact.
+const legacyToolchains = new Set([
+  '5fc642acc40d10ce4284065e4f66337776c7a71b', 'c3f8745d9f587a94e5ea28651fb7de2ddea036ae',
+  '9446c1c3c184efec3f81a401775b00cf56d79057', 'e530f9ca8f1ac1daa772f60a4690d2c6e33798fe',
+  '7d83f84e7bbb8dbc6b21dcebb7cdb8b7d31a140a', 'f03038622ec1827871927d56ff8b3f5039c25dc0',
+  '84ab30653e9ae7ca1883380e56707461cb523577', '4be32bbba0e7b4942121428695af5d9636de6aa2',
+  '055a3a883e8ac7d69de5315b70d3601b40558c8e',
+]);
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createGitReader } from './git-source.mjs';
@@ -76,7 +87,11 @@ export function verifyJointDelivery({ root, sourceCommit, admittedIds,
     for (const file of closure.files) files.add(file.path);
   }
   // One union of files, including semantic dependencies that are not $ref edges.
-  for (const file of files) assert(read(file).equals(source(file)), 'JOINT_CLOSURE:' + file);
+  for (const file of files) {
+    const bytes = read(file);
+    const historical = legacyToolchains.has(sourceCommit) && ['package.json', 'pnpm-lock.yaml'].includes(file);
+    assert((historical ? beforeToolchain(file, bytes) : bytes).equals(source(file)), 'JOINT_CLOSURE:' + file);
+  }
   const consumerIndex = json(source, 'registry/consumers/index.json');
   for (const file of ['registry/consumers/index.json',
     ...consumerIndex.consumers.map(row => 'registry/consumers/' + row.file)])

@@ -1,3 +1,4 @@
+import {beforeToolchain} from '../../scripts/ci/hosting-history-v1.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {generateKeyPairSync} from 'node:crypto';
@@ -14,7 +15,8 @@ import {base,domains,files,helpers,intentions,map,native,prepare,registry,roots,
 import {environments,fiscal,follow,policy,preparation,profiles,suites} from '../../scripts/fiscal/follow-up-vectors-v1.mjs';
 import {authorizeOrigin,disclosed,open,seal,verifyTracking} from '../../scripts/fiscal/follow-up-exchange-v1.mjs';
 
-const raw=worktreeReader(process.cwd());
+const checkoutBytes=worktreeReader(process.cwd());
+const raw=path=>beforeToolchain(path,checkoutBytes(path));
 const source=createGitReader()(process.cwd(),'4be32bbba0e7b4942121428695af5d9636de6aa2');
 const prior=createGitReader()(process.cwd(),base);
 const docs=new Map();

@@ -1,3 +1,4 @@
+import {beforeToolchain} from '../../scripts/ci/hosting-history-v1.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {parse} from 'yaml';
@@ -11,7 +12,8 @@ import {base,domains,files,helpers,intentions,map,native,prepare,registry,roots,
   sourceMetadata,surfaces,types,workflow} from '../../scripts/fiscal/cae-ingress-source-v1.mjs';
 import {claims,directions,envelopes,environments,policy,profiles,receipt,suites,terminal} from '../../scripts/fiscal/cae-ingress-vectors-v1.mjs';
 
-const raw=worktreeReader(process.cwd());
+const checkoutBytes=worktreeReader(process.cwd());
+const raw=path=>beforeToolchain(path,checkoutBytes(path));
 const source=createGitReader()(process.cwd(),'055a3a883e8ac7d69de5315b70d3601b40558c8e');
 const prior=createGitReader()(process.cwd(),base);
 const docs=new Map();

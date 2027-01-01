@@ -1,0 +1,48 @@
+name: Prepare Contracts tools
+description: Check Node and pnpm, then install frozen development dependencies
+inputs:
+  install-mode:
+    required: true
+    description: Only ignore-scripts is supported
+outputs:
+  cache-key:
+    description: Exact dependency cache key
+    value: ${{ steps.restore.outputs.cache-primary-key }}
+  cache-hit:
+    description: Whether this exact key was found
+    value: ${{ steps.restore.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - name: Check declarations
+      shell: bash
+      env:
+        MODE: ${{ inputs.install-mode }}
+      run: |
+        test "$MODE" = ignore-scripts
+        test "$(node --version)" = v24.21.0
+        test "$(cat .node-version)" = 24.21.0
+        test "$PNPM_VERSION" = 12.10.0
+        test "$(node -p "require('./package.json').packageManager")" = pnpm@12.10.0
+        test "$(node -p "require('./package.json').engines.pnpm")" = 12.10.0
+    - name: Restore frozen dependencies
+      id: restore
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: |-
+          .pnpm-store/
+          .corepack-cache/
+        key: contracts-v2-node24.21.0-pnpm12.10.0-bookworm-${{ runner.arch }}-v1-${{ hashFiles('pnpm-lock.yaml', 'package.json', '.node-version', 'scripts/ci/node-pnpm/action.yml') }}
+    - name: Prepare verified pnpm and install
+      shell: bash
+      env:
+        COREPACK_DEFAULT_TO_LATEST: '0'
+        COREPACK_NPM_REGISTRY: https://registry.npmjs.org
+      run: |
+        corepack enable pnpm
+        pinned=pnpm@12.10.0+sha512.122a7b6ddf9d40268bc0db1a9780899b95e4fa8badfca7bd450615ad8cf7c2659f5f569c20ed7c53886bc7b08d0d50a54f4ad50706847f5682ec6c5048416539
+        test "$(corepack "$pinned" --version)" = 12.10.0
+        test "$(pnpm --version)" = 12.10.0
+        lock=$(sha256sum pnpm-lock.yaml)
+        pnpm install --frozen-lockfile --ignore-scripts --store-dir .pnpm-store
+        test "$(sha256sum pnpm-lock.yaml)" = "$lock"

@@ -1,3 +1,4 @@
+import {beforeToolchain} from '../../scripts/ci/hosting-history-v1.mjs';
 import {sha256} from '../../tools/architecture/consumer-gate.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -17,7 +18,8 @@ import {files as old} from '../../scripts/fiscal/delivery-source-v1.mjs';
 
 const workflow='.github/workflows/ci.yml';
 const prior=createGitReader()(process.cwd(),base);
-const raw=worktreeReader(process.cwd());
+const checkoutBytes=worktreeReader(process.cwd());
+const raw=path=>beforeToolchain(path,checkoutBytes(path));
 const source=createGitReader()(process.cwd(),'7d83f84e7bbb8dbc6b21dcebb7cdb8b7d31a140a');
 const previous=JSON.parse(prior(registryFile));
 const current=JSON.parse(source(registryFile));

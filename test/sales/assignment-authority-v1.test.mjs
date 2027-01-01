@@ -1,3 +1,4 @@
+import {beforeToolchain} from '../../scripts/ci/hosting-history-v1.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {parse} from 'yaml';
@@ -11,7 +12,8 @@ import {api,auth,base,exchange,intentions,native,operations,policy,prepare,prior
   registry,route,schema,semanticPaths,sourceMetadata,suites,types}
   from '../../scripts/fiscal/assignment-authority-v1.mjs';
 
-const raw=worktreeReader(process.cwd());
+const checkoutBytes=worktreeReader(process.cwd());
+const raw=path=>beforeToolchain(path,checkoutBytes(path));
 const source=createGitReader()(process.cwd(),'84ab30653e9ae7ca1883380e56707461cb523577');
 const prior=createGitReader()(process.cwd(),base);
 const workflow='.github/workflows/ci.yml',map='fiscal/README.md';

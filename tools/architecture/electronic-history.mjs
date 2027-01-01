@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {createGitReader} from './git-source.mjs';
 import {sha256} from './consumer-gate.mjs';
-import {projectHostingWorkflow} from '../../scripts/ci/hosting-history-v1.mjs';
+import {beforeToolchain,projectHostingWorkflow} from '../../scripts/ci/hosting-history-v1.mjs';
 
 // Only the exact UA metadata can be projected for a historical reader.
 // In a complete scope require all new roots from the same reviewed cut.
@@ -175,6 +175,7 @@ export function checkIngressMetadata(path,bytes){
 }
 export const ingressPaths=Object.freeze(Object.keys(ingressSource).filter(path=>!metadata.has(path)));
 export function beforeIngress(path,bytes,options){
+  bytes=beforeToolchain(path,bytes);
   if(!metadata.has(path)||!Object.hasOwn(ingressSource,path))return bytes;
   bytes=projectHostingWorkflow(path,bytes,options);
   const actual=digest(bytes,options);
@@ -189,6 +190,7 @@ export function checkFollowUpMetadata(path,bytes){
 }
 export const followUpPaths=Object.freeze(Object.keys(followUpSource).filter(path=>!metadata.has(path)));
 export function beforeFollowUp(path,bytes,options){
+  bytes=beforeToolchain(path,bytes);
   if(!metadata.has(path)||!Object.hasOwn(followUpSource,path))return bytes;
   bytes=projectHostingWorkflow(path,bytes,options);
   const actual=digest(bytes,options);
@@ -222,6 +224,7 @@ const digest=(bytes,options)=>Buffer.isBuffer(bytes)?sha256(options?.local&&proc
   ?Buffer.from(bytes.toString('latin1').replaceAll('\r\n','\n'),'latin1'):bytes):null;
 
 export function beforeElectronic(path,bytes,options){
+  bytes=beforeToolchain(path,bytes);
   if(!metadata.has(path))return bytes;
   bytes=beforeAssignmentAuthority(path,bytes,options);
   const actual=digest(bytes,options);
