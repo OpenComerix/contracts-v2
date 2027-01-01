@@ -95,6 +95,9 @@ export function checkHomologationMetadata(path,bytes){
 
 // Project only the particular metadata file whose bytes were recognized.
 export function beforeHomologation(path,bytes,options){
+  // Source-test projections belong to the individual electronic admissions.
+  // Earlier matrices must validate the actual, pinned test implementations.
+  if(path.startsWith('test/sales/'))return bytes;
   bytes=beforeElectronic(path,bytes,options);
   return metadata.has(path)&&(matches(path,bytes,options)||matches(path,bytes,options,admitted))
     ?previous(path):bytes;

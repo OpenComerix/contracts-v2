@@ -1,3 +1,4 @@
+import { beforeToolchain } from '../ci/hosting-history-v1.mjs';
 import {beforeResolved} from '../../tools/architecture/resolved-sale-history.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -46,11 +47,16 @@ export function projectCompletedTypesFile(file, bytes) {
 }
 
 export function includeCompletedTypesPaths(allowed, read) {
-  const packageBytes = read('package.json');
+  // Direct callers and repository scopes must both check the matching lock.
+  const manifest = read('package.json');
+  const packageBytes = beforeToolchain('package.json', manifest);
   if (textDigest(packageBytes) !== metadata.get('package.json')) return;
   const artifactBytes = read(h5Artifacts);
   for (const [file, hash] of [...metadata, ...additions]) {
     const bytes = file === 'package.json' ? packageBytes : file === h5Artifacts ? artifactBytes : read(file);
+    if (file === 'pnpm-lock.yaml') {
+      assert.equal(beforeToolchain(file, bytes) !== bytes, packageBytes !== manifest, 'COMPLETED_TYPES_SCOPE:' + file);
+    }
     assert.equal(textDigest(beforeInternalAuthV3(file, beforeResolved(file,bytes,{local:true}))), hash, 'COMPLETED_TYPES_SCOPE:' + file);
   }
   assert.equal(digest(read(declaration)), declarationDigest, 'COMPLETED_TYPES_SCOPE:' + declaration);

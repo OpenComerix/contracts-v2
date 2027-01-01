@@ -7,6 +7,7 @@ import test from 'node:test';
 import { parse } from 'yaml';
 import hosting from '../../registry/hosting-v1.json' with { type: 'json' };
 import { beforeToolchain, registeredRevision, projectHostingWorkflow } from '../../scripts/ci/hosting-history-v1.mjs';
+import { includeCompletedTypesPaths } from '../../scripts/sales/completed-v3-types-history.mjs';
 import { checkIngressMetadata } from '../../tools/architecture/electronic-history.mjs';
 import { createGitReader } from '../../tools/architecture/git-source.mjs';
 
@@ -283,4 +284,19 @@ test('the actual setup checks reject wrong Node and pnpm versions before install
     { metadata: { ...pkg, packageManager: 'pnpm@12.9.0' } },
     { metadata: { ...pkg, engines: { ...pkg.engines, pnpm: '12.9.0' } } },
   ]) assert.equal(check(mutation), 1);
+});
+
+test('direct types scope requires a coherent manifest and lock after toolchain changes', () => {
+  const live = file => readFileSync(path.join(root, file));
+  for (const reader of [live, registered]) {
+    const paths = new Set();
+    includeCompletedTypesPaths(paths, reader);
+    assert(paths.has('pnpm-lock.yaml'));
+  }
+  for (const swap of ['package.json', 'pnpm-lock.yaml']) {
+    const paths = new Set();
+    assert.throws(() => includeCompletedTypesPaths(paths, file =>
+      file === swap ? registered(file) : live(file)), /COMPLETED_TYPES_SCOPE:pnpm-lock\.yaml/);
+    assert.equal(paths.size, 0);
+  }
 });

@@ -1,4 +1,3 @@
-import {beforeToolchain} from '../../scripts/ci/hosting-history-v1.mjs';
 import {projectOperationalFile,projectOperationalDocument,withOperationalScope} from '../../scripts/identity/operational-context-history-v1.mjs';
 import assert from 'node:assert/strict';
 import { projectSaleOfferConsumerDocument, projectSaleOfferConsumerFile, saleOfferConsumerBase, saleOfferConsumerPaths } from './sale-offer-consumer-exports.mjs';
@@ -199,7 +198,7 @@ export function withRepositoryValidationScope(paths, readSource, { local = false
       ? projectExtendedIdentityIndex(bytes, extendedRegistry) : bytes;
   }, historicalWorkflow);
   if (pwaPaths.length) includeLaterAdmissionPaths(allowed, registry);
-  includeCompletedTypesPaths(allowed, file => beforeToolchain(file, read(file)));
+  includeCompletedTypesPaths(allowed, read);
   return allowed;
 }
 export function withReuseCandidateScope(paths, read) {
@@ -605,7 +604,7 @@ const toolingPaths = Object.freeze([
   'scripts/licensing/prepare-cash-resumption-v1.mjs',
   'test/licensing/cash-resumption-v1.test.mjs',
 ]);
-const toolingReferenceSha256 = '9cb286a178918737384f46ffff33f94882849bdc4a9ca718ab156c9a39377b62';
+const toolingReferenceSha256 = 'e577fa33e0f312b52371a090c9fe2c56f5a354e8116490754b6dcd98975018b8';
 const toolingHashes = Object.freeze({ ...reviewedTooling });
 const toolingReference = 'tools/architecture/validation-tooling.json';
 const toolingReferenceText = JSON.stringify(toolingHashes, null, 2) + '\n';
